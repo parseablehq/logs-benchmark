@@ -15,6 +15,9 @@ server:
     requests:
       cpu: "7"
       memory: 24Gi
+    limits:
+      cpu: "7"
+      memory: 24Gi
   persistentVolume:
     enabled: true
     size: 500Gi

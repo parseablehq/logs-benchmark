@@ -9,13 +9,13 @@ Nothing is installed in the `default` namespace.
 
 | Role | Software | AKS node pool |
 | --- | --- | --- |
-| Parseable | Parseable v3.2.7 | 1 × `Standard_D8ads_v7` |
+| Parseable | chart 3.2.4, Parseable v3.2.7 override | 1 × `Standard_D8ads_v7` |
 | Loki | chart 18.15.1, Loki 3.7.8 | 1 × `Standard_D8ads_v7` |
 | VictoriaLogs | chart 0.13.10, VictoriaLogs v1.53.0 | 1 × `Standard_D8ads_v7` |
 | Harness | this repository's image | 1 × `Standard_D32ads_v7` |
 | Monitoring | VictoriaMetrics stack chart 0.91.2 | 1 × `Standard_D4ads_v7` |
 
-Each engine requests 7 CPU and 24 GiB without a resource limit. Loki and
+Each engine requests and is limited to 7 CPU and 24 GiB. Loki and
 VictoriaLogs each use one 500 GiB Premium SSD v2 volume. The official Parseable
 chart creates separate 500 GiB staging and data volumes. Every volume is set to
 6,000 IOPS and 200 MB/s. The writer uses 32 generator goroutines, 32 request
@@ -23,14 +23,14 @@ workers per engine and 2,000-event batches.
 
 The repository includes all three measured source-cardinality profiles:
 
-| Profile | Hosts × apps | Logical streams | Start | Ramp |
-| --- | --- | ---: | ---: | --- |
-| `5k` | 125 × 40 | 5,000 | 150k/s | +20k every 10 minutes |
-| `10k` | 250 × 40 | 10,000 | 150k/s | +20k every 10 minutes |
-| `15k` | 375 × 40 | 15,000 | 150k/s | +20k every 10 minutes |
+| Profile | Hosts × apps | Logical streams | Start | Ramp | Stop |
+| --- | --- | ---: | ---: | --- | ---: |
+| `5k` | 125 × 40 | 5,000 | 150k/s | +20k every 10 minutes | 310k/s |
+| `10k` | 250 × 40 | 10,000 | 150k/s | +20k every 10 minutes | 310k/s |
+| `15k` | 375 × 40 | 15,000 | 150k/s | +20k every 10 minutes | 310k/s |
 
-Prerequisites: Azure CLI, `kubectl`, Helm 3, an Azure subscription, and an ACR
-name that is globally unique.
+Prerequisites: Azure CLI, `kubectl`, Helm 3, Python 3, an Azure subscription,
+and an ACR name that is globally unique.
 
 ## 1. Create the AKS infrastructure
 
@@ -128,7 +128,7 @@ helm repo add parseable https://charts.parseable.com
 helm repo update
 
 helm upgrade --install parseable parseable/parseable \
-  --version 3.2.7 \
+  --version 3.2.4 \
   --namespace logs-bench-parseable \
   --values deploy/aks/parseable-values.yaml \
   --wait --timeout 10m
@@ -138,10 +138,13 @@ helm upgrade --install loki grafana-community/loki \
 helm upgrade --install victorialogs vm/victoria-logs-single \
   --version 0.13.10 --namespace logs-bench-victorialogs \
   -f deploy/aks/victorialogs-values.yaml
+
 ```
 
-The Parseable override pins v3.2.7 and configures local storage, benchmark
-resources, conversion cadence and isolated node placement.
+The Parseable override pins the v3.2.7 image and configures local storage,
+benchmark resources, conversion cadence and isolated node placement. Settled
+storage is read from `kubelet_volume_stats_used_bytes`, matching the original
+benchmark dashboard and avoiding filesystem scans inside engine pods.
 
 Wait for the engine pods and verify that each landed on its dedicated node:
 
@@ -190,10 +193,30 @@ The controller runs this fixed order without requiring an attached terminal:
 Every attempt is independent. The controller stops the load and all three
 engines, waits for their pods to terminate, deletes and verifies all three
 benchmark PVCs, starts the engines on new PVCs, and records a 10-minute idle
-baseline. It then runs 150k/s through 510k/s in 20k/s steps held for 10 minutes
-each and retains five minutes of settled metrics before the next cleanup. One
-deterministic event is fanned out to all systems; `dropOnFull: true` prevents a
-slow engine from throttling the others.
+baseline. It then runs the complete ramp from 150k/s through 310k/s in 20k/s
+steps held for 10 minutes each. A first loss is a writer queue drop, a send
+failure after all retries are exhausted, or an engine restart/OOM. The
+controller records each engine's first loss but continues sending to every
+engine through the final 310k/s stage, matching the original benchmark's
+storage methodology. After the ramp, all engines remain running for at least
+one hour while storage settles. The controller then requires 15 continuous
+minutes in which each PVC changes by
+no more than 8 MiB or 0.1%. This measures the settled occupied footprint, which
+is the quantity reported in the storage chart. Filesystem write rate is also
+recorded: a rate at or below 64 KiB/s is marked `quiescent`; otherwise the
+attempt is marked `occupied_bytes_stable_background_writes_active`. Ongoing
+compaction rewrites do not invalidate a stable occupied-byte measurement. The
+settling deadline is two hours after ingestion stops.
+One deterministic event is fanned out to all systems; `dropOnFull: true`
+prevents a slow engine from throttling the others.
+
+HTTP 408/429/502/503/504 responses and transport errors are retried for up to
+30 seconds. A retry that eventually receives a 2xx response is not a loss.
+
+An engine container restart, OOM kill or pod recreation is recorded as that
+engine's saturation point, and the ramp continues through 310k/s. A
+dedicated node becoming unready is treated as infrastructure noise: the whole
+attempt is discarded, its disks are cleaned, and the controller retries it.
 
 This operation intentionally deletes all existing benchmark data in the three
 engine namespaces. Launch the controller after replacing the image placeholder:
@@ -203,7 +226,8 @@ sed "s|REPLACE_WITH_ACR_LOGIN_SERVER|$ACR_LOGIN_SERVER|g" \
   deploy/aks/run-nine-attempts.yaml | kubectl apply -f -
 ```
 
-The full sequence takes roughly 31 hours plus pod and disk provisioning time.
+The full sequence takes at least 26.25 hours plus pod and disk provisioning time;
+it can run longer when an engine needs more time to settle.
 It stores timestamps, progress and outcomes in a ConfigMap and leaves monitoring
 running after scaling the writer, querier and engines to zero:
 
@@ -211,6 +235,41 @@ running after scaling the writer, querier and engines to zero:
 kubectl -n logs-bench-monitoring logs -f job/benchmark-nine-run-controller
 kubectl -n logs-bench-monitoring get configmap benchmark-nine-run-state -o yaml
 ```
+
+## 7. Calculate the published measurements
+
+The included analyzer applies the same formulas used by the benchmark article:
+
+- maximum ingestion is the highest average stored rate over a complete
+  10-minute step before the engine's first crash or restart;
+- CPU is average core use during that selected step;
+- memory is peak anonymous RSS during the selected step, excluding the OS page
+  cache;
+- disk writes are average filesystem bytes written per second divided by actual
+  stored lines per second during the selected step; and
+- storage is settled occupied PVC bytes divided by the exact stored or durably
+  acknowledged line count, normalized to one million lines.
+
+If an engine completes no full first step before crashing, throughput, CPU,
+memory and disk writes are N/A. Settled storage is still shown as an observed
+crash-run value and is not presented as a successful throughput result. Each
+published value is the arithmetic average of the three clean attempts.
+
+Save the controller state, forward VictoriaMetrics, and run the analyzer:
+
+```sh
+kubectl -n logs-bench-monitoring get configmap benchmark-nine-run-state \
+  -o json > /tmp/benchmark-nine-run-state.json
+
+kubectl -n logs-bench-monitoring port-forward \
+  svc/vmsingle-monitoring-victoria-metrics-k8s-stack 8428:8428
+
+python3 deploy/aks/analyze_results.py \
+  --state-json /tmp/benchmark-nine-run-state.json \
+  --vm-url http://127.0.0.1:8428
+```
+
+Use `--format json` to retain per-attempt inputs and machine-readable averages.
 
 On failure or interruption, the controller stops the load but leaves the engine
 pods and their current data available for diagnosis. To start a new complete
@@ -224,10 +283,15 @@ sed "s|REPLACE_WITH_ACR_LOGIN_SERVER|$ACR_LOGIN_SERVER|g" \
   deploy/aks/run-nine-attempts.yaml | kubectl apply -f -
 ```
 
+To resume without deleting existing measurements, set `RESUME_FROM_PROFILE`,
+`RESUME_FROM_ATTEMPT`, and `COMPLETED_RUN_COUNT` on the replacement Job. The
+controller preserves the result ConfigMap, recreates all engine PVCs before the
+requested attempt, and then continues through the remaining run plan.
+
 For a single manual run, scale `deployment/writer` to one. Stop it by scaling it
 back to zero. The installed 5k profile is the manual-run default.
 
-## 7. Teardown
+## 8. Teardown
 
 Remove benchmark workloads but retain the AKS cluster:
 

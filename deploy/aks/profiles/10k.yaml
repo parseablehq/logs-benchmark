@@ -3,7 +3,7 @@ writer:
   rate: 150000
   rampStep: 20000
   rampInterval: 10m
-  rampMax: 510000
+  rampMax: 310000
   rampHold: 10m
   hosts: 250
   apps: 40
