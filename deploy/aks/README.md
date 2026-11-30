@@ -9,7 +9,7 @@ Nothing is installed in the `default` namespace.
 
 | Role | Software | AKS node pool |
 | --- | --- | --- |
-| Parseable | chart 3.2.4, Parseable v3.2.7 override | 1 × `Standard_D8ads_v7` |
+| Parseable | chart 3.2.7, Parseable v3.2.7 | 1 × `Standard_D8ads_v7` |
 | Loki | chart 18.15.1, Loki 3.7.8 | 1 × `Standard_D8ads_v7` |
 | VictoriaLogs | chart 0.13.10, VictoriaLogs v1.53.0 | 1 × `Standard_D8ads_v7` |
 | Harness | this repository's image | 1 × `Standard_D32ads_v7` |
@@ -128,7 +128,7 @@ helm repo add parseable https://charts.parseable.com
 helm repo update
 
 helm upgrade --install parseable parseable/parseable \
-  --version 3.2.4 \
+  --version 3.2.7 \
   --namespace logs-bench-parseable \
   --values deploy/aks/parseable-values.yaml \
   --wait --timeout 10m
