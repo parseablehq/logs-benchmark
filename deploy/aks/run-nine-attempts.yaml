@@ -29,6 +29,28 @@ subjects:
     namespace: logs-bench-monitoring
 ---
 apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: benchmark-nine-run-node-health
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: benchmark-nine-run-node-health
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: benchmark-nine-run-node-health
+subjects:
+  - kind: ServiceAccount
+    name: benchmark-nine-run-controller
+    namespace: logs-bench-monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: benchmark-nine-run-controller
@@ -68,12 +90,13 @@ rules:
   - apiGroups: [""]
     resources: ["persistentvolumeclaims"]
     resourceNames:
+      - parseable-data-parseable-0
       - stage-volume-parseable-standalone-0
       - data-volume-parseable-standalone-0
     verbs: ["get", "delete"]
   - apiGroups: ["apps"]
     resources: ["statefulsets", "statefulsets/scale"]
-    resourceNames: ["parseable-standalone"]
+    resourceNames: ["parseable", "parseable-standalone"]
     verbs: ["get", "patch", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -162,7 +185,7 @@ metadata:
   namespace: logs-bench-monitoring
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 144000
+  activeDeadlineSeconds: 345600
   template:
     metadata:
       labels:
@@ -176,11 +199,33 @@ spec:
           imagePullPolicy: Always
           env:
             - name: RUN_SECONDS
-              value: "11400"
+              value: "5400"
+            - name: START_RATE
+              value: "150000"
+            - name: RAMP_STEP
+              value: "20000"
+            - name: RAMP_MAX
+              value: "310000"
             - name: BASELINE_SECONDS
               value: "600"
-            - name: SETTLE_SECONDS
-              value: "300"
+            - name: MIN_SETTLE_SECONDS
+              value: "3600"
+            - name: STABLE_WINDOW_SECONDS
+              value: "900"
+            - name: MAX_SETTLE_SECONDS
+              value: "7200"
+            - name: DISK_STABLE_ABS_BYTES
+              value: "8388608"
+            - name: QUIET_WRITE_BYTES_PER_SECOND
+              value: "65536"
+            # Leave empty for a fresh sequence. Set all three values when
+            # resuming while preserving the existing result ConfigMap.
+            - name: RESUME_FROM_PROFILE
+              value: ""
+            - name: RESUME_FROM_ATTEMPT
+              value: ""
+            - name: COMPLETED_RUN_COUNT
+              value: "0"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

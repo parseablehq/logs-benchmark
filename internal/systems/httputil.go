@@ -27,7 +27,7 @@ var httpClient = &http.Client{
 // backoff and the requests themselves.
 const maxRetryDuration = 30 * time.Second
 
-// doReq sends a request and retries on 429/502/503/504 and transport errors with
+// doReq sends a request and retries on 408/429/502/503/504 and transport errors with
 // exponential backoff, giving up after maxRetryDuration or when ctx is cancelled.
 // Returns the final HTTP status alongside the body. status is 0 when the request
 // never got a response.
@@ -61,7 +61,7 @@ func doReqWith(ctx context.Context, method, reqURL, contentType string, body []b
 			if status >= 200 && status < 300 {
 				return rb, status, retries, nil
 			}
-			if status != 429 && status != 502 && status != 503 && status != 504 {
+			if !isRetryableStatus(status) {
 				return nil, status, retries, fmt.Errorf("%s %s: status %d: %s", method, reqURL, status, truncate(string(rb), 300))
 			}
 			// retryable status: back off below
@@ -78,6 +78,19 @@ func doReqWith(ctx context.Context, method, reqURL, contentType string, body []b
 			return nil, status, retries, fmt.Errorf("%s %s: giving up after %s (last status %d)", method, reqURL, maxRetryDuration, status)
 		}
 		backoff = min(backoff*2, 5*time.Second)
+	}
+}
+
+func isRetryableStatus(status int) bool {
+	switch status {
+	case http.StatusRequestTimeout,
+		http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
 	}
 }
 

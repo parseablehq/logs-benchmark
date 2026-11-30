@@ -1,7 +1,7 @@
 image:
   repository: REPLACE_WITH_ACR_LOGIN_SERVER/logs-benchmark
   tag: aks
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
 harness:
   nodeSelector:
@@ -22,7 +22,7 @@ writer:
   rate: 150000
   rampStep: 20000
   rampInterval: 10m
-  rampMax: 510000
+  rampMax: 310000
   rampHold: 10m
   dropOnFull: true
   buffer: 400000

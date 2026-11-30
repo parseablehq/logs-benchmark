@@ -18,8 +18,10 @@ parseable:
         P_COLLECT_DATASET_STATS: "false"
         MAX_PERIODIC_LOCAL_SYNC_CYCLES: "1"
       resources:
-        limits: null
         requests:
+          cpu: "7"
+          memory: 24Gi
+        limits:
           cpu: "7"
           memory: 24Gi
       service:

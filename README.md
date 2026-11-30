@@ -22,9 +22,9 @@ GKE result snapshots are intentionally not included.
 
 | Role | AKS node | Pod shape |
 | --- | --- | --- |
-| Parseable v3.2.7 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested, no limit |
-| Loki 3.7.8 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested, no limit |
-| VictoriaLogs v1.53.0 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested, no limit |
+| Parseable v3.2.7 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested and limited |
+| Loki 3.7.8 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested and limited |
+| VictoriaLogs v1.53.0 | `Standard_D8ads_v7` (8 vCPU, 32 GiB) | 7 CPU and 24 GiB requested and limited |
 | JSON generator | `Standard_D32ads_v7` (32 vCPU, 128 GiB) | one writer, 32 send workers per system, 32 generators |
 | Monitoring | `Standard_D4ads_v7` (4 vCPU, 16 GiB) | VictoriaMetrics/Grafana chart defaults |
 
@@ -36,6 +36,12 @@ disk before each attempt. Loki and VictoriaLogs use one 500 GiB Premium SSD v2
 volume each; the official Parseable chart uses separate 500 GiB staging and data
 volumes. Every volume is configured for 6,000 IOPS and 200 MB/s. Nothing is
 installed in the `default` namespace.
+
+`deploy/aks/analyze_results.py` turns the controller state and retained
+VictoriaMetrics samples into the five published measurements. It reports all
+five values as N/A when an engine completes no full 10-minute step before
+crashing, because partial crash-run measurements are not comparable with
+complete intervals.
 
 See [the AKS runbook](deploy/aks/README.md) for deployment and cleanup.
 

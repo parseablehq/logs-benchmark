@@ -56,7 +56,8 @@ type WriteClient interface {
 	// PrepareBatch encodes the entries into the system's native format as one
 	// request body ready to send. The caller controls how many entries per batch.
 	PrepareBatch(entries []LogEntry) (Batch, error)
-	// Send ingests one prepared batch, retrying on backpressure (429/502/503/504);
+	// Send ingests one prepared batch, retrying on timeout/backpressure
+	// (408/429/502/503/504);
 	// returns the retry count. Cancelling ctx aborts an in-flight send.
 	Send(ctx context.Context, b Batch) (retries int, err error)
 }

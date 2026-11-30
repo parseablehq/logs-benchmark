@@ -40,6 +40,9 @@ singleBinary:
     requests:
       cpu: "7"
       memory: 24Gi
+    limits:
+      cpu: "7"
+      memory: 24Gi
   persistence:
     enabled: true
     enableStatefulSetAutoDeletePVC: true
