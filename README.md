@@ -38,10 +38,10 @@ volumes. Every volume is configured for 6,000 IOPS and 200 MB/s. Nothing is
 installed in the `default` namespace.
 
 `deploy/aks/analyze_results.py` turns the controller state and retained
-VictoriaMetrics samples into the five published measurements. It reports
-throughput, CPU, memory and disk writes as N/A when an engine completes no full
-10-minute step before crashing, while retaining settled storage as a separate
-observed crash-run measurement.
+VictoriaMetrics samples into the five published measurements. It reports all
+five values as N/A when an engine completes no full 10-minute step before
+crashing, because partial crash-run measurements are not comparable with
+complete intervals.
 
 See [the AKS runbook](deploy/aks/README.md) for deployment and cleanup.
 

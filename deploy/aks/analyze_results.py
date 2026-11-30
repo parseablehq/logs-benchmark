@@ -4,7 +4,7 @@
 The controller ConfigMap supplies run boundaries, saturation timestamps and
 settled PVC bytes. VictoriaMetrics supplies stored-row, CPU, RSS and filesystem
 write series. The script emits either a Markdown summary or machine-readable
-JSON and intentionally reports resource measurements as N/A when an engine did
+JSON and intentionally reports all five measurements as N/A when an engine did
 not complete one full rate step before its first crash/restart.
 """
 
@@ -207,7 +207,7 @@ def analyze_run(
             "n_a_reason": "no complete 10-minute step before first saturation",
             "stored_or_durably_accepted_lines": final_count,
             "settled_disk_bytes": disk_bytes,
-            "storage_mib_per_million_lines": storage,
+            "storage_mib_per_million_lines": None,
         }
 
     ceiling = max(stages, key=lambda item: item["ingest_lines_per_second"])
@@ -234,11 +234,13 @@ def aggregate_runs(runs: list[dict[str, Any]]) -> dict[str, Any]:
     averages: dict[str, float | None] = {}
     if any(measurement is None for measurement in measurements):
         averages.update({key: None for key in resource_keys})
-    else:
-        for key in resource_keys:
-            averages[key] = statistics.mean(
-                measurement[key] for measurement in measurements
-            )
+        averages["storage_mib_per_million_lines"] = None
+        return averages
+
+    for key in resource_keys:
+        averages[key] = statistics.mean(
+            measurement[key] for measurement in measurements
+        )
 
     storage_values = [
         run["storage_mib_per_million_lines"]
@@ -354,8 +356,8 @@ def main() -> int:
         print(markdown(summary))
         print(
             "\nN/A means the engine completed no full 10-minute step before "
-            "its first crash or restart. Settled storage remains an observed "
-            "crash-run measurement and is reported independently."
+            "its first crash or restart. All five measurements are N/A because "
+            "partial crash-run values are not comparable with complete steps."
         )
     return 0
 

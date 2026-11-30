@@ -250,10 +250,10 @@ The included analyzer applies the same formulas used by the benchmark article:
 - storage is settled occupied PVC bytes divided by the exact stored or durably
   acknowledged line count, normalized to one million lines.
 
-If an engine completes no full first step before crashing, throughput, CPU,
-memory and disk writes are N/A. Settled storage is still shown as an observed
-crash-run value and is not presented as a successful throughput result. Each
-published value is the arithmetic average of the three clean attempts.
+If an engine completes no full first step before crashing, all five values,
+including settled storage, are N/A. Normalizing a partial crash-run footprint
+would not be comparable with engines that completed the measurement interval.
+Each published value is the arithmetic average of the three clean attempts.
 
 Save the controller state, forward VictoriaMetrics, and run the analyzer:
 

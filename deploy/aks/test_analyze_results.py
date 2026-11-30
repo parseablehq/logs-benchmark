@@ -29,7 +29,7 @@ class AnalyzeResultsTest(unittest.TestCase):
         result = analyze_results.aggregate_runs([valid, valid, invalid])
         self.assertIsNone(result["ingest_lines_per_second"])
         self.assertIsNone(result["cpu_cores"])
-        self.assertEqual(result["storage_mib_per_million_lines"], 40 / 3)
+        self.assertIsNone(result["storage_mib_per_million_lines"])
 
     def test_three_valid_runs_are_averaged(self):
         runs = []
